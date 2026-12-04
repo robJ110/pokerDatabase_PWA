@@ -160,18 +160,36 @@ function chart(p) {
   return `<svg viewBox="0 0 320 120" width="100%"><line x1="10" x2="310" y1="${y(0)}" y2="${y(0)}" stroke="var(--line)"/>
     <polyline fill="none" stroke="var(--gold)" stroke-width="2.5" stroke-linejoin="round" points="${p.map((v, i) => x(i) + ',' + y(v)).join(' ')}"/></svg>`;
 }
+let F = {loc: '', stakes: '', yr: '', dow: ''};
+function setF(k, v) { F[k] = v; render(); }
+function clearF() { F = {loc: '', stakes: '', yr: '', dow: ''}; render(); }
+const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 function vStats() {
-  const L = [...S.sessions].sort((a, b) => a.start - b.start);
+  const all = [...S.sessions].sort((a, b) => a.start - b.start);
+  const locs = [...new Set(all.map(s => s.location).filter(Boolean))].sort();
+  const stk = [...new Set(all.map(s => s.stakes).filter(Boolean))].sort((a, b) => parseFloat(a) - parseFloat(b) || a.localeCompare(b));
+  const yrs = [...new Set(all.map(s => new Date(s.start).getFullYear()))].sort((a, b) => b - a);
+  const L = all.filter(s => (!F.loc || s.location === F.loc) && (!F.stakes || s.stakes === F.stakes) && (!F.yr || String(new Date(s.start).getFullYear()) === F.yr)
+    && (F.dow === '' || String(new Date(s.start).getDay()) === F.dow));
+  const on = F.loc || F.stakes || F.yr || F.dow !== '';
+  const sel = (k, opts, all0) => `<select onchange="setF('${k}',this.value)"><option value="">${all0}</option>${opts.map(([v, t]) => `<option value="${v}" ${String(v) === F[k] ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
   const tp = L.reduce((a, s) => a + profit(s), 0), tm = L.reduce((a, s) => a + s.minutes, 0);
-  const bank = S.tx.reduce((a, t) => a + t.amt, 0) + tp;
+  const bank = S.tx.reduce((a, t) => a + t.amt, 0) + all.reduce((a, s) => a + profit(s), 0);
   let cum = 0; const pts = L.map(s => cum += profit(s));
   const g = {};
   L.forEach(s => { const k = label(s); g[k] = g[k] || {n: 0, m: 0, p: 0}; g[k].n++; g[k].m += s.minutes; g[k].p += profit(s); });
-  return `<div class="card"><div class="row"><div><div class="mute">Bankroll</div><div class="big">${fmt(bank)}</div></div>
-    <div style="text-align:right"><div class="mute">Session profit</div><div class="big ${cls(tp)}">${fmt(tp)}</div></div></div>
+  return `<div class="card"><b>Filters</b>
+    <label>Location</label>${sel('loc', locs.map(x => [x, x]), 'All locations')}
+    <label>Stakes</label>${sel('stakes', stk.map(x => [x, x]), 'All stakes')}
+    <label>Year</label>${sel('yr', yrs.map(x => [String(x), String(x)]), 'All years')}
+    <label>Day of week</label>${sel('dow', DAYS.map((x, i) => [String(i), x]), 'All days')}
+    ${on ? '<div style="margin-top:10px"><a onclick="clearF()">Clear filters</a></div>' : ''}</div>
+    <div class="card"><div class="row"><div><div class="mute">Bankroll (all sessions)</div><div class="big">${fmt(bank)}</div></div>
+    <div style="text-align:right"><div class="mute">${on ? 'Profit (filtered)' : 'Session profit'}</div><div class="big ${cls(tp)}">${fmt(tp)}</div></div></div>
     <div class="row" style="margin-top:12px"><div><div class="mute">Sessions</div><b>${L.length}</b></div>
     <div><div class="mute">Time played</div><b>${dur(tm)}</b></div>
     <div style="text-align:right"><div class="mute">Hourly</div><b class="${cls(tp)}">${tm ? fmt(tp / (tm / 60)) + '/hr' : '-'}</b></div></div></div>
+    ${!L.length ? '<div class="card mute">No sessions match these filters.</div>' : ''}
     ${pts.length > 1 ? `<div class="card"><div class="mute">Cumulative profit</div>${chart(pts)}</div>` : ''}
     ${Object.entries(g).map(([k, v]) => `<div class="card row"><div>${esc(k)}<div class="mute">${v.n} sessions, ${dur(v.m)}</div></div>
       <div style="text-align:right" class="${cls(v.p)}"><b>${fmt(v.p)}</b><div class="mute">${v.m ? fmt(v.p / (v.m / 60)) + '/hr' : ''}</div></div></div>`).join('')}`;
